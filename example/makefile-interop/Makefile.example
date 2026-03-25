@@ -1,0 +1,77 @@
+# Example Makefile that works with reprise
+#
+# This Makefile can be used standalone OR wrapped by reprise.
+# When called via reprise, expensive targets are checkpointed
+# and only re-run when source files change.
+
+.PHONY: all deps generate build test clean
+
+# Default target
+all: test
+
+# Install dependencies
+deps:
+	@echo "Installing dependencies..."
+	go mod download
+	go mod verify
+
+# Code generation targets
+generate: generate-proto generate-mock generate-wire
+
+generate-proto:
+	@echo "Generating protobuf code..."
+	# protoc --go_out=. --go-grpc_out=. api/*.proto
+
+generate-mock:
+	@echo "Generating mocks..."
+	# mockgen -source=internal/service/interface.go -destination=internal/mocks/service.go
+
+generate-wire:
+	@echo "Running wire..."
+	# wire ./internal/inject/...
+
+# Build targets
+build: deps generate cmd-server cmd-client cmd-worker
+
+cmd-server:
+	@echo "Building server..."
+	go build -o bin/server ./cmd/server
+
+cmd-client:
+	@echo "Building client..."
+	go build -o bin/client ./cmd/client
+
+cmd-worker:
+	@echo "Building worker..."
+	go build -o bin/worker ./cmd/worker
+
+# Test targets
+test: test-unit test-integration test-e2e
+
+test-unit:
+	@echo "Running unit tests..."
+	go test -v -race ./internal/...
+
+test-integration:
+	@echo "Running integration tests..."
+	go test -v -tags=integration ./test/integration/...
+
+test-e2e:
+	@echo "Running e2e tests..."
+	go test -v -tags=e2e ./test/e2e/...
+
+# Clean build artifacts
+clean:
+	rm -rf bin/
+	rm -f .reprise-make.json
+
+# Run with reprise (checkpointed)
+.PHONY: reprise-build reprise-test reprise-all
+reprise-build:
+	go run . build
+
+reprise-test:
+	go run . test
+
+reprise-all:
+	go run . all
